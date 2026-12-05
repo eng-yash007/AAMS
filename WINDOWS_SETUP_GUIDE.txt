@@ -1,0 +1,39 @@
+================================================================================
+MAMA MURLIWALA — SHOP WINDOWS PC TRANSFER & SETUP GUIDE
+================================================================================
+
+1. COPY FOLDER TO SHOP PC (Pen Drive / Hard Drive)
+--------------------------------------------------------------------------------
+- Mac se ye poora `attendance` folder copy karein (EXCEPT `backend/.venv` aur
+  `frontend/node_modules` aur `frontend/.next` — inko copy karne ki zaroorat nahi,
+  Windows PC par fresh banenge).
+- Shop ke Windows PC par is folder ko `C:\MamaMurliwala` me paste kar dein.
+- Agar aap apna purana data bhi transfer karna chahte hain, to Mac ke
+  `backend/attendance.db` ko Windows PC me `C:\MamaMurliwala_Data\attendance.db`
+  folder me copy kar dein.
+
+2. ONE-TIME REQUIREMENTS ON WINDOWS PC
+--------------------------------------------------------------------------------
+- Python 3.11+ install karein (python.org se, "Add Python to PATH" tick karein).
+- Node.js 18+ LTS install karein (nodejs.org se).
+
+3. ONE-TIME SETUP (SIRF EK BAAR CHALANA HAI)
+--------------------------------------------------------------------------------
+- `C:\MamaMurliwala\windows\1_Install_Setup.bat` par double-click karein.
+- Ye automatically:
+    a) `C:\MamaMurliwala_Data` folder banayega (saara data yahi save hoga)
+    b) Backend aur Frontend install & production build karega
+    c) Desktop par "Mama Murliwala" shortcut bana dega!
+
+4. DAILY USE BY ACCOUNTANT (100% OFFLINE & SIMPLE)
+--------------------------------------------------------------------------------
+- Accountant ko bas Desktop par **"Mama Murliwala"** icon par double-click karna hai.
+- Koi terminal/command window nahi khulegi — seedha software window open hogi!
+- Kaam khatam hone par normal window close kar dein (aur agar PC restart/stop
+  karna ho to `windows\Stop_MamaMurliwala.bat` chala sakte hain).
+
+5. DAILY / WEEKLY BACKUP
+--------------------------------------------------------------------------------
+- Saara data `C:\MamaMurliwala_Data\attendance.db` me save hota hai.
+- Hafte me ek baar is ek file ki copy pen drive me rakh lein.
+================================================================================

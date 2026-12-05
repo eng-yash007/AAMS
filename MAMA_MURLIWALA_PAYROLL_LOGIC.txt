@@ -1,0 +1,114 @@
+================================================================================
+MAMA MURLIWALA — COMPLETE ATTENDANCE & PAYROLL LOGIC SPECIFICATION
+================================================================================
+
+1. PER-DAY SALARY & FIXED 30-DAY DIVISOR
+--------------------------------------------------------------------------------
+- Monthly Divisor: Fixed 30 days (FIXED_30_DAYS), regardless of whether the
+  month has 28, 30, or 31 calendar days.
+- Per-Day Salary = Monthly Basic Salary / 30
+
+
+2. DAILY ATTENDANCE ENGINE (FIRST-IN, LAST-OUT)
+--------------------------------------------------------------------------------
+- Punch Pairing: Regardless of how many times a staff punches in a day
+  (2, 4, 6 punches), only First-In (min) and Last-Out (max) are used.
+  Intermediate break punches are never double-counted.
+- Duplicate Prevention: Unique constraint on (employee_id, punch_time) with
+  ON CONFLICT DO NOTHING skips duplicate punches safely without aborting import.
+- Single Punch (MISSING_PUNCH): If only 1 punch exists on a working day, status
+  is marked MISSING_PUNCH and no automatic salary deduction is applied.
+- Future Dates: Dates after today (> today) are never marked ABSENT.
+- Worked Minutes:
+    Actual Minutes   = Checkout - Checkin
+    Expected Minutes = Daily Duty Hours * 60
+
+
+3. LATE, OVERTIME & SHORTFALL RULES (WITH GRACE PERIODS)
+--------------------------------------------------------------------------------
+- Morning Late Covered by Evening Stay:
+  Because calculation uses total worked duration (Actual Minutes vs Expected
+  Minutes), if a staff arrives 30 mins late in the morning and stays 30 mins
+  extra in the evening to complete full duty, morning late is covered
+  (Shortfall = 0).
+- Late Arrival Tracking:
+    Raw Late = max(0, Checkin - Expected Checkin)
+    If Raw Late <= Late Grace Period (default 10 mins) -> Late = 0.
+- Daily Shortfall:
+    Shortfall Minutes = max(0, Expected Minutes - Actual Minutes)
+- Daily Overtime (after Full Duty + Overtime Grace Period):
+    Raw Extra = max(0, Actual Minutes - Expected Minutes)
+    If Raw Extra <= Overtime Grace Period (default 15 mins) -> Overtime = 0.
+    If Raw Extra > Overtime Grace Period -> Overtime = Raw Extra - Overtime Grace.
+  Example: Duty = 8 hrs (480 mins), OT Grace = 15 mins.
+           Staff works 8h 35m (515 mins) -> Raw Extra = 35m -> Countable OT = 20m.
+
+
+4. WEEKLY OFF & WEDNESDAY SANDWICH RULE
+--------------------------------------------------------------------------------
+- Default Weekly Off: Wednesday (configurable per staff).
+- Normal Week: If there is no punch on Wednesday, it is marked WEEKLY_OFF (Paid).
+- Sandwich Rule (BOTH_ADJACENT):
+  Only if BOTH Tuesday AND Thursday are original ABSENT (never using derived
+  SANDWICH_ABSENT to avoid chain deductions), then Wednesday is marked
+  SANDWICH_ABSENT (Unpaid).
+  If either Tuesday OR Thursday is present, Wednesday remains Paid (WEEKLY_OFF).
+
+
+5. APPROVED CHUTTI (PERMISSIONED EARLY OUT / LEAVE)
+--------------------------------------------------------------------------------
+Admin can mark Approved Chutti on any day with 2 options:
+  1) FULL_TIME (CHUTTI_FULL): Full day paid (1.0 paid day, 0 shortfall).
+  2) HALF_TIME (CHUTTI_HALF): Half day paid (0.5 paid day, 0 shortfall).
+
+
+6. STAFF-SPECIFIC EXEMPTIONS & FREE PAID LEAVES
+--------------------------------------------------------------------------------
+- Free Paid Leaves / Month (N days):
+  The first N unpaid absent days in a month are forgiven (counted as paid).
+    Forgiven Days          = min(Total Unpaid Absent Days, N)
+    Chargeable Absent Days = max(0, Total Unpaid Absent Days - N)
+- Exempt from OT / Shortfall (exempt_ot_shortfall = True):
+  Late, Overtime, and Shortfall (Rs. 10 / 10 mins) rules do not apply to this
+  staff (OT = 0, Shortfall = 0, status = PRESENT).
+
+
+7. MONTHLY PAYROLL FORMULA (PRO-RATA + NET OT/SHORTFALL)
+--------------------------------------------------------------------------------
+Step 1: Paid Days
+  Paid Days = min(
+    30,
+    Present Days + Weekly Off Paid Days + Paid Leave Days
+    + (0.5 * Half-Time Chutti Days) + Forgiven Absent Days
+  )
+
+Step 2: Earned Base Salary
+  - If full month is completed and Chargeable Absent Days == 0:
+      Earned Base Salary = Monthly Basic Salary
+  - Otherwise (partial month e.g. 4 days elapsed, or absences present):
+      Earned Base Salary = Paid Days * Per-Day Salary
+
+Step 3: Net Overtime - Shortfall Adjustment (SLAB_10_MIN Mode)
+  - Note: Shortfall minutes are only counted on worked days (never on ABSENT,
+    SANDWICH_ABSENT, CHUTTI, or DISPUTED days) so there is NO double deduction.
+  - First net the monthly minutes:
+      Net Minutes = Total Countable Overtime Minutes - Total Deductible Shortfall Minutes
+  - If Net Minutes > 0:
+      Adjustment = + floor(Net Minutes / 10) * 10
+  - If Net Minutes < 0:
+      Adjustment = - floor(abs(Net Minutes) / 10) * 10
+  - Example: 120 mins OT - 100 mins Shortfall = +20 mins -> + Rs. 20.
+
+Step 4: Dated Salary Adjustments
+  - Bonuses / Incentives (+) and Salary Advances / Deductions (-) are stored
+    with exact adjustment_date and itemized on the payroll ledger & PDF slip.
+
+Step 5: Final Net Payable Salary & Advance Carry-Forward
+  Net Payable Salary = Earned Base Salary + Net OT/Shortfall Adjustment
+                       + Bonuses - Advances/Deductions - Prev Month Advance Bal.
+  - Note: Net Payable Salary is NOT clamped at 0. If Advances exceed Earned
+    Salary (e.g. Earned 4,500 - Advance 5,000 = -500, plus 2,000 extra given
+    = -2,500), it shows -2,500 and automatically carries forward Rs. 2,500 to
+    next month's payroll.
+
+================================================================================
